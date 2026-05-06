@@ -2,7 +2,7 @@ import csv
 from prettytable import PrettyTable
 from datetime import datetime
 
-from constants import BASE_DIR
+from constants import BASE_DIR, RESULTS_DIR_NAME
 
 
 def control_output(results, cli_args):
@@ -48,7 +48,7 @@ def pretty_output(results, mode):
 
 
 def file_output(results, cli_args):
-    results_dir = BASE_DIR / 'results'
+    results_dir = BASE_DIR / RESULTS_DIR_NAME
     results_dir.mkdir(exist_ok=True)
     mode = cli_args.mode
     now = datetime.now()

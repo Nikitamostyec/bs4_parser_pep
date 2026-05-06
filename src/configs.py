@@ -1,6 +1,7 @@
 import argparse
 import logging
 
+from constants import OUTPUT_FILE, OUTPUT_PRETTY
 
 def configure_argument_parser(available_modes):
     parser = argparse.ArgumentParser(description='Парсер документации Python')
@@ -19,7 +20,7 @@ def configure_argument_parser(available_modes):
     parser.add_argument(
         '-o',
         '--output',
-        choices=('pretty', 'file'),
+        choices=(OUTPUT_PRETTY, OUTPUT_FILE),
         help='Дополнительные способы вывода данных'
     )
     return parser

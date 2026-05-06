@@ -16,3 +16,9 @@ EXPECTED_STATUS = {
     'S': 'Superseded',
     'W': 'Withdrawn',
 }
+
+OUTPUT_PRETTY = 'pretty'
+OUTPUT_FILE = 'file'
+OUTPUT_CHOICES = [OUTPUT_PRETTY, OUTPUT_FILE]
+DOWNLOADS_DIR_NAME = 'downloads'
+RESULTS_DIR_NAME = 'results'

@@ -1,19 +1,18 @@
 import logging
 from requests import RequestException
 
-from exceptions import ParserFindTagException
+from exceptions import ParserFindTagException, ConnectionError
+
+logger = logging.getLogger(__name__)
 
 
-def get_response(session, url):
+def get_response(session, url, encoding='utf-8'):
     try:
         response = session.get(url)
-        response.encoding = 'utf-8'
+        response.encoding = encoding
         return response
-    except RequestException:
-        logging.exception(
-            f'Возникла ошибка при загрузке страницы {url}',
-            stack_info=True
-        )
+    except RequestException as e:
+        raise ConnectionError(f'Ошибка соединения с {url}: {e}') from e
 
 
 def find_tag(soup, tag, attrs=None):

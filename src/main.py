@@ -1,25 +1,40 @@
 import logging
 import re
+import sys
 from urllib.parse import urljoin
 
 import requests_cache
 from bs4 import BeautifulSoup
 from tqdm import tqdm
 
-from constants import BASE_DIR, MAIN_DOC_URL, PEP_URL
+from constants import BASE_DIR, MAIN_DOC_URL, PEP_URL, DOWNLOADS_DIR_NAME
 from configs import configure_argument_parser, configure_logging
 from outputs import control_output
 from utils import get_response, find_tag
+from exceptions import ResponseError, ParsingError
+
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
+
+
+
+def get_soup(url, session):
+    response = get_response(session, url)
+    if response is None:
+        return None
+    return BeautifulSoup(response.text, features='lxml')
 
 
 def whats_new(session):
     """Парсинг страницы What's New."""
     whats_new_url = urljoin(MAIN_DOC_URL, 'whatsnew/')
-    response = get_response(session, whats_new_url)
-    if response is None:
+    soup = get_soup(whats_new_url, session)
+    if soup is None:
         return []
 
-    soup = BeautifulSoup(response.text, features='lxml')
     main_div = soup.find('section', attrs={'id': 'what-s-new-in-python'})
     div_with_ul = main_div.find('div', attrs={'class': 'toctree-wrapper'})
     sections_by_python = div_with_ul.find_all('li',
@@ -29,10 +44,12 @@ def whats_new(session):
     for section in tqdm(sections_by_python, desc='Парсинг What\'s New'):
         version_a_tag = section.find('a')
         version_link = urljoin(whats_new_url, version_a_tag['href'])
-        response = get_response(session, version_link)
-        if response is None:
+        soup = get_soup(whats_new_url, session)
+        if soup is None:
+            (logger
+             .warning(f'Пропущена итерация для {version_link}, '
+                      'не удалось получит soup'))
             continue
-        soup = BeautifulSoup(response.text, 'lxml')
         h1 = soup.find('h1')
         dl = soup.find('dl')
         dl_text = dl.text.replace('\n', ' ') if dl else ''
@@ -43,11 +60,9 @@ def whats_new(session):
 
 def latest_versions(session):
     """Парсинг страницы с версиями Python."""
-    response = get_response(session, MAIN_DOC_URL)
-    if response is None:
+    soup = get_soup(MAIN_DOC_URL, session)
+    if soup is None:
         return []
-
-    soup = BeautifulSoup(response.text, 'lxml')
     sidebar = soup.find('div', {'class': 'sphinxsidebarwrapper'})
     if sidebar is None:
         return []
@@ -77,12 +92,9 @@ def latest_versions(session):
 def download(session):
     """Скачивает последний архив документации в формате HTML."""
     downloads_url = urljoin(MAIN_DOC_URL, 'download.html')
-    response = get_response(session, downloads_url)
-
-    if response is None:
+    soup = get_soup(downloads_url, session)
+    if soup is None:
         return
-
-    soup = BeautifulSoup(response.text, 'lxml')
     main_tag = find_tag(soup, 'div', {'role': 'main'})
     table_tag = main_tag.find('table', {'class': 'docutils'})
     archive_tag = table_tag.find(
@@ -91,7 +103,7 @@ def download(session):
     pdf_a4_link = archive_tag['href']
     archive_url = urljoin(downloads_url, pdf_a4_link)
     filename = archive_url.split('/')[-1]
-    downloads_dir = BASE_DIR / 'downloads'
+    downloads_dir = BASE_DIR / DOWNLOADS_DIR_NAME
     downloads_dir.mkdir(exist_ok=True)
     archive_path = downloads_dir / filename
     response = session.get(archive_url)
@@ -104,35 +116,40 @@ def download(session):
 
 def pep(session):
     """Режим парсинга PEP."""
-    response = get_response(session, PEP_URL)
-    if response is None:
-        return {'status_counts': {}, 'total': 0}
-
-    soup = BeautifulSoup(response.text, features='lxml')
+    soup = get_soup(PEP_URL, session)
+    if soup is None:
+        error_msg = f'Не удалось пооучить ответ от {PEP_URL}'
+        logger.error(error_msg)
+        raise ResponseError(error_msg)
     table = soup.find('table', class_='peps')
     if table is None:
-        return {'status_counts': {}, 'total': 0}
+        error_msg = (f'Не найдена таблица с классом "peps" '
+                     f'на странице {PEP_URL}')
+        logger.error(error_msg)
+        raise ParsingError(error_msg)
 
     rows = table.find_all('tr')[1:]
     status_counter = {}
     total_peps = 0
 
-    for row in rows:
+    for row in tqdm(rows, desc='Парсинг PEP', unit='PEP'):
         cells = row.find_all('td')
+
         if len(cells) < 2:
+            logger.warning('Пропущена строка: недостаточно ячеек')
             continue
 
         link = cells[0].find('a')
         if not link:
-            continue
+            logger.warning('Пропущена строка: не нйдена ссыка в первой ячейке')
+        status = cells[1].get_text(strip=True) if len(cells) > 1 else 'Unknown'
+        status_counter[status] = status_counter.get(status, 0) + 1
+        if sum(status_counter.values()) % 50 == 0:
+            logger.debug(f'Обработано {sum(status_counter.values())} PEP')
 
-        pep_url = urljoin(PEP_URL, link['href'])
-        actual_status = get_pep_status_from_page(session, pep_url)
-
-        if actual_status:
-            status_counter[actual_status] = status_counter.get(actual_status,
-                                                               0) + 1
-            total_peps += 1
+    total_peps = sum(status_counter.values())
+    logger.info(f'Парсинг завершён. Всего PEP: {total_peps}',
+                extra={'status_counts': status_counter})
 
     return {
         'status_counts': status_counter,
@@ -142,21 +159,20 @@ def pep(session):
 
 def get_pep_status_from_page(session, pep_url):
     """Получает статус PEP с его отдельной страницы."""
-    try:
-        response = get_response(session, pep_url)
-        if response is None:
-            return None
-        soup = BeautifulSoup(response.text, features='lxml')
-        status_section = soup.find('dt', string='Status:')
-        if not status_section:
-            return None
-        status_tag = status_section.find_next_sibling('dd')
-        if not status_tag:
-            return None
-        return status_tag.text.strip()
-    except Exception as e:
-        logging.error(f'Ошибка при парсинге {pep_url}: {e}')
-        return None
+    soup = get_soup(pep_url, session)
+    if soup is None:
+        raise ResponseError(f'Не удалось получить страницу {pep_url}')
+
+    status_section = soup.find('dt', string='Status:')
+    if not status_section:
+        raise ParsingError(f'Не найден тег dt с текстом "Status:" '
+                           f'на странице {pep_url}')
+
+    status_tag = status_section.find_next_sibling('dd')
+    if not status_tag:
+        raise ParsingError(f'Не найден тег dd после "Status:" '
+                           f'на странице {pep_url}')
+    return status_tag.text.strip()
 
 
 MODE_TO_FUNCTION = {
@@ -170,25 +186,34 @@ MODE_TO_FUNCTION = {
 def main():
     """Основная функция."""
     configure_logging()
-    logging.info('Парсер запущен!')
+    
+    try:
+        logging.info('Парсер запущен!')
+        available_modes = tuple(MODE_TO_FUNCTION.keys())
+        arg_parser = configure_argument_parser(available_modes)
+        args = arg_parser.parse_args()
 
-    arg_parser = configure_argument_parser(('whats-new',
-                                            'latest-versions',
-                                            'download', 'pep'))
-    args = arg_parser.parse_args()
+        logging.info(f'Аргументы командной строки: {args}')
+        session = requests_cache.CachedSession()
+        if args.clear_cache:
+            session.cache.clear()
 
-    logging.info(f'Аргументы командной строки: {args}')
-    session = requests_cache.CachedSession()
-    if args.clear_cache:
-        session.cache.clear()
+        parser_mode = args.mode
+        results = MODE_TO_FUNCTION[parser_mode](session)
 
-    parser_mode = args.mode
-    results = MODE_TO_FUNCTION[parser_mode](session)
+        if results is not None:
+            control_output(results, args)
 
-    if results is not None:
-        control_output(results, args)
-
-    logging.info('Парсер завершил работу.')
+        logging.info('Парсер завершил работу.')
+    except ResponseError as e:
+        logging.critical(f'Критическая ошибка сети: {e}')
+        sys.exit(1)
+    except ParsingError as e:
+        logging.critical(f'Критическая ошибка парсинга: {e}')
+        sys.exit(1)
+    except Exception as e:
+        logging.critical(f'Неожиданная ошибка: {e}', exc_info=True)
+        sys.exit(1)
 
 
 if __name__ == 'main':

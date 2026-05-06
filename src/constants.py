@@ -1,0 +1,18 @@
+from pathlib import Path
+
+MAIN_DOC_URL = 'https://docs.python.org/3/'
+BASE_DIR = Path(__file__).parent.parent
+DOWNLOADS_URL = 'https://docs.python.org/3/download.html'
+WHATS_NEW_URL = 'https://docs.python.org/3/whatsnew/'
+
+PEP_URL = 'https://peps.python.org/'
+
+EXPECTED_STATUS = {
+    'A': 'Active',
+    'D': 'Deferred',
+    'F': 'Final',
+    'P': 'Provisional',
+    'R': 'Rejected',
+    'S': 'Superseded',
+    'W': 'Withdrawn',
+}

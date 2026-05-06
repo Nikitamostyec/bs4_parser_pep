@@ -20,7 +20,6 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-
 def get_soup(url, session):
     response = get_response(session, url)
     if response is None:
@@ -186,7 +185,7 @@ MODE_TO_FUNCTION = {
 def main():
     """Основная функция."""
     configure_logging()
-    
+
     try:
         logging.info('Парсер запущен!')
         available_modes = tuple(MODE_TO_FUNCTION.keys())

@@ -3,6 +3,7 @@ import logging
 
 from constants import OUTPUT_FILE, OUTPUT_PRETTY
 
+
 def configure_argument_parser(available_modes):
     parser = argparse.ArgumentParser(description='Парсер документации Python')
     parser.add_argument(

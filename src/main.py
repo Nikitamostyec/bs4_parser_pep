@@ -1,6 +1,5 @@
 import logging
 import re
-from pathlib import Path
 from urllib.parse import urljoin
 
 import requests_cache
@@ -23,7 +22,8 @@ def whats_new(session):
     soup = BeautifulSoup(response.text, features='lxml')
     main_div = soup.find('section', attrs={'id': 'what-s-new-in-python'})
     div_with_ul = main_div.find('div', attrs={'class': 'toctree-wrapper'})
-    sections_by_python = div_with_ul.find_all('li', attrs={'class': 'toctree-l1'})
+    sections_by_python = div_with_ul.find_all('li',
+                                              attrs={'class': 'toctree-l1'})
 
     results = [('Ссылка на статью', 'Заголовок', 'Редактор, автор')]
     for section in tqdm(sections_by_python, desc='Парсинг What\'s New'):

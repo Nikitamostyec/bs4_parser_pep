@@ -6,11 +6,11 @@ from urllib.parse import urljoin
 import requests_cache
 from tqdm import tqdm
 
-from constants import BASE_DIR, MAIN_DOC_URL, PEP_URL, DOWNLOADS_DIR_NAME
 from configs import configure_argument_parser, configure_logging
-from outputs import control_output
-from utils import get_soup, find_tag
+from constants import BASE_DIR, DOWNLOADS_DIR_NAME, MAIN_DOC_URL, PEP_URL
 from exceptions import ParsingError, ResponseError
+from outputs import control_output
+from utils import find_tag, get_soup
 
 logger = logging.getLogger(__name__)
 
@@ -124,7 +124,16 @@ def pep(session):
         status_counter[status] = status_counter.get(status, 0) + 1
         if sum(status_counter.values()) % 50 == 0:
             errors.append(f'Обработано {sum(status_counter.values())} PEP')
-
+        pep_url = urljoin(PEP_URL, link['href'])
+        try:
+            actual_status = get_pep_status_from_page(session, pep_url)
+            if actual_status:
+                status_counter[actual_status] = (status_counter
+                                                 .get(actual_status, 0) + 1)
+            else:
+                errors.append(f'Не удалось получить статус для {pep_url}')
+        except Exception as e:
+            errors.append(f'Ошибка при парсинге {pep_url}: {e}')
     total_peps = sum(status_counter.values())
     logger.info(f'Парсинг завершён. Всего PEP: {total_peps}',
                 extra={'status_counts': status_counter})
@@ -136,6 +145,24 @@ def pep(session):
         'status_counts': status_counter,
         'total': total_peps
     }
+
+
+def get_pep_status_from_page(session, pep_url):
+    """Получает статус PEP с его отдельной страницы."""
+    soup = get_soup(pep_url, session)
+    if soup is None:
+        raise ResponseError(f'Не удалось получить страницу {pep_url}')
+
+    status_section = soup.find('dt', string='Status:')
+    if not status_section:
+        raise ParsingError(f'Не найден тег dt с текстом "Status:" '
+                           f'на странице {pep_url}')
+
+    status_tag = status_section.find_next_sibling('dd')
+    if not status_tag:
+        raise ParsingError(f'Не найден тег dd после "Status:" '
+                           f'на странице {pep_url}')
+    return status_tag.text.strip()
 
 
 MODE_TO_FUNCTION = {

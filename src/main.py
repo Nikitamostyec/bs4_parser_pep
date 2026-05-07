@@ -4,13 +4,12 @@ import sys
 from urllib.parse import urljoin
 
 import requests_cache
-from bs4 import BeautifulSoup
 from tqdm import tqdm
 
 from constants import BASE_DIR, MAIN_DOC_URL, PEP_URL, DOWNLOADS_DIR_NAME
 from configs import configure_argument_parser, configure_logging
 from outputs import control_output
-from utils import get_response, get_soup, find_tag
+from utils import get_soup, find_tag
 from exceptions import ParsingError, ResponseError
 
 logger = logging.getLogger(__name__)

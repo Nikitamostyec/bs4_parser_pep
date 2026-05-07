@@ -127,11 +127,8 @@ def pep(session):
         pep_url = urljoin(PEP_URL, link['href'])
         try:
             actual_status = get_pep_status_from_page(session, pep_url)
-            if actual_status:
-                status_counter[actual_status] = (status_counter
-                                                 .get(actual_status, 0) + 1)
-            else:
-                errors.append(f'Не удалось получить статус для {pep_url}')
+            status_counter[actual_status] = (status_counter
+                                             .get(actual_status, 0) + 1)
         except Exception as e:
             errors.append(f'Ошибка при парсинге {pep_url}: {e}')
     total_peps = sum(status_counter.values())
@@ -150,9 +147,6 @@ def pep(session):
 def get_pep_status_from_page(session, pep_url):
     """Получает статус PEP с его отдельной страницы."""
     soup = get_soup(pep_url, session)
-    if soup is None:
-        raise ResponseError(f'Не удалось получить страницу {pep_url}')
-
     status_section = soup.find('dt', string='Status:')
     if not status_section:
         raise ParsingError(f'Не найден тег dt с текстом "Status:" '

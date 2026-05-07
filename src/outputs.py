@@ -1,15 +1,16 @@
 import csv
-from prettytable import PrettyTable
 from datetime import datetime
 
-from constants import BASE_DIR, RESULTS_DIR_NAME
+from prettytable import PrettyTable
+
+from constants import BASE_DIR, RESULTS_DIR_NAME, OUTPUT_PRETTY, OUTPUT_FILE
 
 
 def control_output(results, cli_args):
     output = cli_args.output
-    if output == 'pretty':
+    if output == OUTPUT_PRETTY:
         pretty_output(results, cli_args.mode)
-    elif output == 'file':
+    elif output == OUTPUT_FILE:
         file_output(results, cli_args)
     else:
         default_output(results, cli_args.mode)
